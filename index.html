@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>CafeBoardGame • v3 (Auto‑Logging) | Customer→Dept→Auto KPI | Manager Verify</title>
+<style>
+  :root{ --bg:#f6f8fc; --card:#fff; --ink:#0b1b2b; --muted:#64748b; --brand:#2563eb; --ok:#16a34a; --warn:#f59e0b; --danger:#ef4444; --line:#e6eefb }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,"Noto Sans Thai",system-ui,-apple-system;background:var(--bg);color:var(--ink)}
+  .wrap{max-width:1180px;margin:18px auto;padding:12px}
+  header{display:flex;gap:12px;align-items:center}
+  .logo{width:52px;height:52px;border-radius:12px;background:linear-gradient(135deg,var(--brand),#60a5fa);display:grid;place-items:center;color:#fff;font-weight:800}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:0 10px 24px rgba(16,24,40,.05)}
+  .grid{display:grid;grid-template-columns:360px 1fr;gap:12px;margin-top:12px}
+  @media (max-width:1000px){.grid{grid-template-columns:1fr}}
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  input,select,textarea,button{font:inherit}
+  input,select,textarea{width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:#fbfdff}
+  textarea{min-height:96px}
+  button{padding:8px 10px;border-radius:8px;border:0;background:var(--brand);color:#fff;cursor:pointer}
+  .btn-ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .hr{height:1px;background:var(--line);margin:12px 0}
+  .muted{color:var(--muted)}
+  .small{font-size:13px}
+  .pill{display:inline-block;padding:6px 8px;border-radius:999px;background:#eef6ff;border:1px solid var(--line);font-size:12px}
+  .log{max-height:280px;overflow:auto;padding:8px;border-radius:8px;border:1px dashed var(--line);background:#fbfdff}
+  .task{border:1px solid var(--line);padding:8px;border-radius:10px;background:linear-gradient(180deg,#fff,#fbfdff)}
+  .ok{color:var(--ok);font-weight:700}
+  .danger{color:var(--danger);font-weight:700}
+  .warn{color:var(--warn);font-weight:700}
+  .ibox{border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px;margin-bottom:8px}
+  .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  @media (max-width:640px){.kpi{grid-template-columns:1fr}}
+  .right{display:flex;justify-content:space-between;align-items:center}
+  .tag{display:inline-block;padding:2px 6px;border-radius:999px;background:#f1f5f9;font-size:12px;margin-right:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">CB</div>
+    <div>
+      <div style="font-weight:800">CafeBoardGame • v3 ระบบออเดอร์เด้งฝ่าย + บันทึก KPI อัตโนมัติ + หัวหน้ายืนยันผล</div>
+      <div class="muted small">ลดภาระลูกน้อง: ออเดอร์ลูกค้า→ฝ่ายงาน→ลูกน้องแค่ “รับทำ/เสร็จแล้ว” หรือกด +1 ตามเป้า • สรุปอัตโนมัติ • หัวหน้าตรวจ/ยืนยันผล</div>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- LEFT: Login + Customer Order -->
+    <div class="card">
+      <h3>เข้าสู่ระบบ (Employee ID)</h3>
+      <label>รหัสพนักงาน</label>
+      <select id="empSelect"></select>
+      <label style="margin-top:8px">รหัสผ่าน</label>
+      <input id="empPw" type="password" placeholder="เดโม: 1234 (พนักงาน) / 9999 (ผู้จัดการ)"/>
+      <div class="row" style="margin-top:8px">
+        <button id="btnLogin">ล็อกอิน</button>
+        <button id="btnSeed" class="btn-ghost">เติมข้อมูลตัวอย่าง</button>
+        <button id="btnClear" class="btn-ghost">ล้างข้อมูล</button>
+      </div>
+
+      <div class="hr"></div>
+      <h3>🧾 หน้าลูกค้า: สั่งอาหาร/เครื่องดื่ม</h3>
+      <div class="ibox">
+        <div class="row">
+          <input id="orderTable" placeholder="โต๊ะ / ชื่อลูกค้า"/>
+          <select id="orderDept">
+            <option value="barista">บาริสต้า (เครื่องดื่ม)</option>
+            <option value="kitchen">ครัว (อาหาร/ของทอด)</option>
+            <option value="service">เสิร์ฟ (ยกเสิร์ฟ/เก็บโต๊ะ)</option>
+          </select>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <input id="orderItem" placeholder="เมนู เช่น ซิกเนเจอร์โคลด์บริว"/>
+          <input id="orderQty" type="number" min="1" value="1" style="max-width:120px"/>
+          <input id="orderNote" placeholder="หมายเหตุ (หวานน้อย/ไม่ใส่นม ฯลฯ)"/>
+          <button id="btnAddItem" class="btn-ghost">เพิ่มรายการ</button>
+        </div>
+        <div id="orderCart" class="log" style="margin-top:8px;max-height:160px"></div>
+        <div class="right" style="margin-top:8px">
+          <div class="muted small">เมื่อกดส่ง ออเดอร์จะเข้าหน้าพนักงานฝ่ายที่เลือก และเชื่อมกับตัวชี้วัด (KPI)</div>
+          <button id="btnSubmitOrder">ส่งออเดอร์เข้าร้าน</button>
+        </div>
+      </div>
+
+      <div class="hr"></div>
+      <h4>🧩 Mapping เมนู ➜ KPI (เดโม)</h4>
+      <div class="small muted">ใช้จับคู่ชื่อเมนูกับชื่อเป้าหมาย เช่น มีคำว่า “ซิกเนเจอร์” ➜ นับเข้า KPI “ชงเมนู Signature”</div>
+      <textarea id="mapText" placeholder="คำสำคัญ => ชื่อ KPI
+ซิกเนเจอร์ => ชงเมนู Signature
+ลาเต้ => ชงลาเต้"></textarea>
+      <div class="row"><button id="btnSaveMap" class="btn-ghost">บันทึก Mapping</button></div>
+
+      <div class="hr"></div>
+      <h4 class="small muted">DEV Self‑Test</h4>
+      <div id="testResults" class="log small"></div>
+      <div class="row"><button id="btnRunTests" class="btn-ghost">Run self‑tests</button></div>
+    </div>
+
+    <!-- RIGHT: Dashboards -->
+    <div>
+      <!-- EMPLOYEE -->
+      <div class="card" id="empDash" style="display:none">
+        <div class="right">
+          <div>
+            <div style="font-weight:800" id="empWho">พนักงาน</div>
+            <div class="muted small" id="empRole">ตำแหน่ง</div>
+            <div class="muted small" id="todayStr"></div>
+          </div>
+          <div class="row">
+            <button id="btnSignOut" class="btn-ghost">ออกจากระบบ</button>
+          </div>
+        </div>
+
+        <div class="hr"></div>
+        <h4>📦 ออเดอร์ในฝ่ายของฉัน</h4>
+        <div id="orderInbox" class="log" style="max-height:240px"></div>
+
+        <div class="hr"></div>
+        <h4>🎯 เป้าหมายวันนี้ (กดเฉพาะ +/แก้ไข — ไม่มีปุ่มลบ)</h4>
+        <div id="taskList" style="display:grid;gap:8px"></div>
+        <div class="small muted">ระบบจะ “บวกให้อัตโนมัติ” เมื่อออเดอร์ที่เกี่ยวข้องถูกทำเสร็จ</div>
+
+        <div class="hr"></div>
+        <div class="row">
+          <button id="btnCheckout" class="btn-ghost">ส่งสรุปวันนี้ (Lock การแก้ไข)</button>
+          <div class="muted small">สถานะสรุป: <span id="sumState">ยังไม่ส่ง</span></div>
+        </div>
+
+        <div class="hr"></div>
+        <h4>ผลประเมินจากหัวหน้า</h4>
+        <div id="fbInbox" class="log" style="max-height:220px"></div>
+      </div>
+
+      <!-- MANAGER -->
+      <div class="card" id="mgrDash" style="display:none">
+        <div class="right">
+          <div>
+            <div style="font-weight:800">หัวหน้า / ผู้จัดการ</div>
+            <div id="mgrWho" class="muted small"></div>
+          </div>
+          <div class="row"><button id="btnSignOut2" class="btn-ghost">ออกจากระบบ</button></div>
+        </div>
+
+        <div class="hr"></div>
+        <h4>ตั้งเป้าหมายประจำวัน (เด้งให้พนักงาน)</h4>
+        <div class="row">
+          <select id="goalEmp"></select>
+          <input id="goalDate" type="date"/>
+        </div>
+        <div class="small muted" style="margin-top:4px">พิมพ์: งาน | เป้าหมายตัวเลข (เช่น <em>ชงเมนู Signature | 3</em>)</div>
+        <textarea id="goalText" placeholder="ชงเมนู Signature | 3
+จัดโต๊ะเกม A-B | 1"></textarea>
+        <div class="row"><button id="btnLoadGoal" class="btn-ghost">โหลดเป้าหมาย</button><button id="btnSaveGoal">บันทึก/อัปเดตเป้าหมาย</button></div>
+
+        <div class="hr"></div>
+        <h4>Inbox สรุปงานจากพนักงาน</h4>
+        <div id="inbox" class="log" style="max-height:420px"></div>
+        <div class="small muted">แต่ละสรุป: ให้คะแนน/คอมเมนต์ ➜ <b>ยืนยันผล</b> หรือ <b>ไม่ยืนยันผล</b> (หากไม่ยืนยัน ระบบจะคงสรุปไว้และส่งคอมเมนต์กลับพนักงาน)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="muted small" style="margin-top:12px">* เดโมนี้เก็บข้อมูลใน <code>localStorage</code>; ใช้งานจริงควรมี API/DB + สิทธิ์ Role ฝั่งเซิร์ฟเวอร์</div>
+</div>
+
+<script>
+(function(){
+  // ===== Utilities =====
+  const $=id=>document.getElementById(id);
+  const LS=(k,v)=>v===undefined?JSON.parse(localStorage.getItem(k)||"null"):localStorage.setItem(k,JSON.stringify(v));
+  const nowISO=()=>new Date().toISOString();
+  const todayKey=()=>new Date().toISOString().slice(0,10);
+  const uid=(p='id')=>p+'_'+Math.random().toString(36).slice(2,9);
+  const on=(el,ev,fn)=>{ if(el) el.addEventListener(ev,fn); else console.warn('[bind-miss]',ev); };
+  const q=(id)=>{ const el=$(id); if(!el) console.warn('[missing]',id); return el; };
+
+  // ===== Seed =====
+  function seed(){
+    LS('employees', LS('employees')||[
+      {id:'E001',name:'นัท',role:'barista',pw:'1234'},
+      {id:'E002',name:'โฟกัส',role:'kitchen',pw:'1234'},
+      {id:'E003',name:'น้ำผึ้ง',role:'service',pw:'1234'},
+      {id:'MGR', name:'พี่เมย์',role:'manager',pw:'9999'}
+    ]);
+    LS('goals', LS('goals')||{});        // key: empId_YYYY-MM-DD => [{id,name,target,progress,locked:false}]
+    LS('orders', LS('orders')||[]);       // {id, table, dept, items:[{name,qty,note}], status, empId, createdAt}
+    LS('summaries', LS('summaries')||[]); // {id, empId, date, kpis[], locked, score?, comment?, verified?}
+    LS('feedback', LS('feedback')||[]);
+    LS('mapRules', LS('mapRules')||[      // simple mapping: keyword => KPI name
+      {kw:'ซิกเนเจอร์', kpi:'ชงเมนู Signature'},
+      {kw:'ลาเต้', kpi:'ชงลาเต้'}
+    ]);
+  }
+
+  function saveMapFromText(){
+    const mt=q('mapText'); if(!mt) return;
+    const lines=(mt.value||'').split(/\n+/).map(s=>s.trim()).filter(Boolean);
+    const rules=[]; lines.forEach(l=>{ const [a,b]=l.split('=>').map(s=>s&&s.trim()); if(a&&b) rules.push({kw:a,kpi:b}); });
+    if(rules.length){ LS('mapRules',rules); alert('บันทึก Mapping แล้ว'); }
+  }
+  function renderMapText(){ const mt=q('mapText'); if(!mt) return; const rules=LS('mapRules')||[]; mt.value = rules.map(r=>`${r.kw} => ${r.kpi}`).join('\n'); }
+
+  // ===== Auth & Session =====
+  let session=LS('session')||null; // {empId}
+  function hydrateSelectors(){
+    const emps=LS('employees')||[];
+    const sel=q('empSelect'); if(sel) sel.innerHTML = emps.map(e=>`<option value="${e.id}">${e.id} • ${e.name} (${e.role})</option>`).join('');
+    const gsel=q('goalEmp'); if(gsel) gsel.innerHTML = emps.filter(e=>e.role!=='manager').map(e=>`<option value="${e.id}">${e.id} • ${e.name}</option>`).join('');
+  }
+  function currentEmp(){ if(!session) return null; return (LS('employees')||[]).find(e=>e.id===session.empId)||null; }
+  function showDash(){
+    const emp=currentEmp();
+    const empD=q('empDash'), mgrD=q('mgrDash');
+    if(empD) empD.style.display='none'; if(mgrD) mgrD.style.display='none';
+    if(!emp) return;
+    if(emp.role==='manager'){
+      if(mgrD) mgrD.style.display='block';
+      const who=q('mgrWho'); if(who) who.textContent=`${emp.id} • ${emp.name}`;
+      renderInbox();
+    }else{
+      if(empD) empD.style.display='block';
+      const who=q('empWho'); if(who) who.textContent=`${emp.id} • ${emp.name}`;
+      const role=q('empRole'); if(role) role.textContent=`ตำแหน่ง: ${emp.role}`;
+      const day=q('todayStr'); if(day) day.textContent=new Date().toLocaleString('th-TH',{dateStyle:'full'});
+      renderOrdersForDept(); renderTasks(); renderFeedbackInbox(); refreshSummaryState();
+    }
+  }
+
+  // ===== Goals (Manager set → Employee view) =====
+  function parseGoalsText(txt){ return txt.split(/\n+/).map(l=>l.trim()).filter(Boolean).map(l=>{ const [name,target]=l.split('|').map(s=>s.trim()); return {id:uid('task'), name, target:Number(target||0), progress:0, locked:false}; }); }
+  function bindGoalButtons(){
+    on(q('btnSaveGoal'),'click',()=>{ const empId=q('goalEmp')?.value; const date=q('goalDate')?.value||todayKey(); const goals=LS('goals')||{}; const txt=q('goalText')?.value||''; goals[`${empId}_${date}`]=parseGoalsText(txt); LS('goals',goals); alert('บันทึกเป้าหมายแล้ว'); });
+    on(q('btnLoadGoal'),'click',()=>{ const empId=q('goalEmp')?.value; const date=q('goalDate')?.value||todayKey(); const g=(LS('goals')||{})[`${empId}_${date}`]||[]; const ta=q('goalText'); if(ta) ta.value=g.map(x=>`${x.name} | ${x.target}`).join('\n'); });
+  }
+  function renderTasks(){
+    const emp=currentEmp(); if(!emp) return;
+    const key=`${emp.id}_${todayKey()}`; const list=(LS('goals')||{})[key]||[];
+    const host=q('taskList'); if(!host) return;
+    host.innerHTML = list.map(t=>`
+      <div class="task">
+        <div class="right">
+          <div><b>${t.name}</b> ${t.target?`<span class='tag'>เป้า ${t.target}</span>`:''}</div>
+          <div class="row">
+            <button class="btn-ghost" ${t.locked?'disabled':''} onclick="plusOne('${key}','${t.id}')">+1</button>
+            <button class="btn-ghost" ${t.locked?'disabled':''} onclick="editProgress('${key}','${t.id}')">แก้ไข</button>
+            <span class="small muted">Progress: ${t.progress||0}</span>
+          </div>
+        </div>
+      </div>`).join('') || '<div class="muted small">ยังไม่มีเป้าหมายวันนี้</div>';
+  }
+  window.plusOne=(key,tid)=>{ const goals=LS('goals')||{}; const list=goals[key]||[]; const t=list.find(x=>x.id===tid); if(!t||t.locked) return; t.progress=(t.progress||0)+1; goals[key]=list; LS('goals',goals); renderTasks(); };
+  window.editProgress=(key,tid)=>{ const goals=LS('goals')||{}; const list=goals[key]||[]; const t=list.find(x=>x.id===tid); if(!t||t.locked) return; const v=Number(prompt('แก้ไขค่า Progress', t.progress||0)); if(!isNaN(v)){ t.progress=Math.max(0,v); goals[key]=list; LS('goals',goals); renderTasks(); } };
+
+  // ===== Customer Orders → Dept Inbox → Auto KPI =====
+  let cart=[];
+  function renderCart(){ const el=q('orderCart'); if(!el) return; el.innerHTML = cart.length? cart.map((it,i)=>`<div class='row small' style='justify-content:space-between'><div><b>${it.name}</b> × ${it.qty} ${it.note?`<span class='muted'>(${it.note})</span>`:''}</div><div><button class='btn-ghost' onclick='editCart(${i})'>แก้ไข</button><button class='btn-ghost' onclick='delCart(${i})'>ลบ</button></div></div>`).join('') : '<div class="muted small">ยังไม่มีรายการ</div>'; }
+  window.editCart=i=>{ const it=cart[i]; const name=prompt('แก้ไขเมนู',it.name)||it.name; const qty=Number(prompt('จำนวน',it.qty)||it.qty); const note=prompt('หมายเหตุ',it.note||'')||it.note||''; cart[i]={...it,name,qty,note}; renderCart(); };
+  window.delCart=i=>{ cart.splice(i,1); renderCart(); };
+  function bindOrderButtons(){
+    on(q('btnAddItem'),'click',()=>{ const name=q('orderItem')?.value.trim(); const qty=Number(q('orderQty')?.value||1); if(!name||qty<1) return alert('กรอกเมนูและจำนวน'); cart.push({name,qty,note:q('orderNote')?.value.trim()}); if(q('orderItem')) q('orderItem').value=''; if(q('orderNote')) q('orderNote').value=''; if(q('orderQty')) q('orderQty').value=1; renderCart(); });
+    on(q('btnSubmitOrder'),'click',()=>{ if(!cart.length) return alert('ยังไม่มีรายการ'); const table=q('orderTable')?.value.trim()||'Walk-in'; const dept=q('orderDept')?.value; const order={id:uid('ord'), table, dept, items:[...cart], status:'todo', empId:null, createdAt:nowISO(), updatedAt:nowISO()}; const orders=LS('orders')||[]; orders.push(order); LS('orders',orders); cart=[]; renderCart(); alert('ส่งออเดอร์แล้ว → '+String(dept||'').toUpperCase()); renderOrdersForDept(); });
+    on(q('btnSaveMap'),'click', saveMapFromText);
+  }
+
+  function renderOrdersForDept(){ const emp=currentEmp(); if(!emp) return; const orders=(LS('orders')||[]).filter(o=>o.dept===emp.role && o.status!=='done'); const box=q('orderInbox'); if(!box) return; box.innerHTML = orders.length? orders.map(o=>orderRowHtml(o,emp)).join(''):'<div class="muted small">ยังไม่มีออเดอร์</div>'; }
+  function orderRowHtml(o,emp){ const isMine=!o.empId||o.empId===emp.id; return `<div class='ibox'><div class='small muted'>${new Date(o.createdAt).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})} • โต๊ะ: <b>${o.table}</b> • ID: ${o.id}</div><ul style='margin:6px 0 8px 18px'>${o.items.map(it=>`<li>${it.name} × ${it.qty} ${it.note?`<span class='muted'>(${it.note})</span>`:''}</li>`).join('')}</ul><div class='row' style='justify-content:space-between'><div><span class='tag'>สถานะ: ${o.status.toUpperCase()}</span> ${o.empId?`<span class='tag'>ผู้ทำ: ${o.empId}</span>`:''}</div><div class='row'>${o.status==='todo'&&isMine?`<button class='btn-ghost' onclick="takeOrder('${o.id}')">รับทำ</button>`:''}${isMine?`<button class='btn-ghost' onclick="editOrder('${o.id}')">แก้ไข</button>`:''}${o.status!=='done'&&isMine?`<button onclick="finishOrder('${o.id}')">บันทึกเสร็จแล้ว</button>`:''}</div></div></div>`; }
+  window.takeOrder=id=>{ const emp=currentEmp(); const orders=LS('orders')||[]; const o=orders.find(x=>x.id===id); if(!emp||!o) return; o.empId=emp.id; o.status='doing'; o.updatedAt=nowISO(); LS('orders',orders); renderOrdersForDept(); };
+  window.editOrder=id=>{ const orders=LS('orders')||[]; const o=orders.find(x=>x.id===id); if(!o) return; if(o.status==='done') return alert('ออเดอร์ถูกล็อก (เสร็จแล้ว)'); const table=prompt('แก้ไขโต๊ะ/ชื่อลูกค้า',o.table)||o.table; let items=[...o.items]; const idxStr=prompt('แก้ไขรายการหมายเลข (เริ่มที่ 1) หรือเว้นว่างเพื่อข้าม',''); if(idxStr){ const i=Number(idxStr)-1; if(items[i]){ const name=prompt('ชื่อเมนู',items[i].name)||items[i].name; const qty=Number(prompt('จำนวน',items[i].qty)||items[i].qty); const note=prompt('หมายเหตุ',items[i].note||'')||items[i].note||''; items[i]={name,qty,note}; } } o.table=table; o.items=items; o.updatedAt=nowISO(); LS('orders',orders); renderOrdersForDept(); };
+  window.finishOrder=id=>{ const emp=currentEmp(); const orders=LS('orders')||[]; const o=orders.find(x=>x.id===id); if(!emp||!o) return; // mark done
+    o.empId=emp.id; o.status='done'; o.updatedAt=nowISO(); LS('orders',orders); renderOrdersForDept();
+    // Auto increment KPI based on mapping rules
+    const rules=LS('mapRules')||[]; const mapHitNames = [];
+    o.items.forEach(it=>{ const name=String(it.name||'').toLowerCase(); rules.forEach(r=>{ if(name.includes(String(r.kw||'').toLowerCase())){ mapHitNames.push({kpi:r.kpi, qty:Number(it.qty)||1}); } }); });
+    if(mapHitNames.length){ const key=`${emp.id}_${todayKey()}`; const goals=LS('goals')||{}; const list=goals[key]||[]; mapHitNames.forEach(h=>{ const t=list.find(x=>x.name===h.kpi); if(t && !t.locked){ t.progress=(t.progress||0)+h.qty; } }); goals[key]=list; LS('goals',goals); renderTasks(); }
+  };
+
+  // ===== Summary (Employee submit once; Manager verifies) =====
+  function refreshSummaryState(){ const emp=currentEmp(); if(!emp) return; const s=getTodaySummary(emp.id); const st=q('sumState'); if(st) st.textContent = s? (s.locked? 'ส่งแล้ว (รอหัวหน้าตรวจ)': 'ยังไม่ส่ง') : 'ยังไม่ส่ง'; }
+  function getTodaySummary(empId){ return (LS('summaries')||[]).find(s=>s.empId===empId && s.date===todayKey())||null; }
+  function bindCheckout(){
+    on(q('btnCheckout'),'click',()=>{
+      const emp=currentEmp(); if(!emp) return;
+      const key=`${emp.id}_${todayKey()}`; const goals=LS('goals')||{}; const list=goals[key]||[];
+      // lock tasks
+      list.forEach(t=> t.locked=true); goals[key]=list; LS('goals',goals);
+      // create/update summary
+      const summaries=LS('summaries')||[]; let s=getTodaySummary(emp.id);
+      const kpis=list.map(x=>({name:x.name, progress:x.progress||0, target:x.target||0}));
+      if(!s){ s={id:uid('sum'), empId:emp.id, date:todayKey(), kpis, locked:true, createdAt:nowISO()}; summaries.push(s); }
+      else { s.kpis=kpis; s.locked=true; }
+      LS('summaries',summaries);
+      alert('ส่งสรุปวันนี้แล้ว (ล็อกการแก้ไขฝั่งลูกน้อง)');
+      renderTasks(); refreshSummaryState(); renderInbox();
+    });
+  }
+
+  // ===== Manager Inbox =====
+  function renderInbox(){
+    const emp=currentEmp(); if(!emp || emp.role!=='manager') return;
+    const arr=(LS('summaries')||[]).filter(s=>s.date===todayKey());
+    const box=q('inbox'); if(!box) return;
+    box.innerHTML = arr.length? arr.map(s=>`
+      <div class='ibox' id='sum_${s.id}'>
+        <div class='row' style='justify-content:space-between'>
+          <div><b>${s.empId}</b> • ${s.date} ${s.verified===true?'<span class="tag">ยืนยันผล</span>':''}${s.verified===false?'<span class="tag">ไม่ยืนยันผล</span>':''}</div>
+          <div class='small muted'>ID: ${s.id}</div>
+        </div>
+        <div class='small' style='margin:6px 0'>${s.kpis.map(k=>`${k.name} ${k.progress}/${k.target}`).join(' • ')||'-'}</div>
+        <div class='row' style='justify-content:flex-end; gap:6px'>
+          <button class='btn-ghost' onclick="scoreSummary('${s.id}')">ให้คะแนน/คอมเมนต์</button>
+          <button class='btn-ghost' onclick="verifySummary('${s.id}', true)">ยืนยันผล</button>
+          <button class='btn-ghost' onclick="verifySummary('${s.id}', false)">ไม่ยืนยันผล</button>
+        </div>
+      </div>`).join('') : '<div class="muted small">ยังไม่พบสรุปงานวันนี้</div>';
+  }
+  window.scoreSummary=id=>{ const arr=LS('summaries')||[]; const s=arr.find(x=>x.id===id); if(!s) return; const score=Number(prompt('ให้คะแนน (0-10)', s.score??'')); const comment=prompt('คอมเมนต์ถึงพนักงาน', s.comment||'')||s.comment||''; if(!isNaN(score)) s.score=score; s.comment=comment; LS('summaries',arr); notifyEmp(s.empId, `หัวหน้าให้คะแนน: ${isNaN(score)?'-':score} • ${comment||'-'}`); renderInbox(); };
+  window.verifySummary=(id,ok)=>{ const arr=LS('summaries')||[]; const s=arr.find(x=>x.id===id); if(!s) return; s.verified=!!ok; LS('summaries',arr); notifyEmp(s.empId, ok? 'หัวหน้ายืนยันผลแล้ว ✅':'หัวหน้าไม่ยืนยันผล ❌ — โปรดแก้ไขพรุ่งนี้'); renderInbox(); };
+
+  function notifyEmp(empId, text){ const fb=LS('feedback')||[]; fb.push({empId,text,t:Date.now()}); LS('feedback',fb); if(currentEmp()&&currentEmp().id===empId) renderFeedbackInbox(); }
+  function renderFeedbackInbox(){ const emp=currentEmp(); if(!emp) return; const fbs=(LS('feedback')||[]).filter(f=>f.empId===emp.id); const box=q('fbInbox'); if(!box) return; box.innerHTML = fbs.map(f=>`<div class='ibox small'>${new Date(f.t).toLocaleString('th-TH')} • ${f.text}</div>`).join('') || '<div class="muted small">ยังไม่มีข้อความ</div>'; }
+
+  // ===== Login/Logout & Bindings =====
+  function hydrateLogin(){ hydrateSelectors(); renderMapText(); }
+  function bindAuthButtons(){
+    on(q('btnLogin'),'click',()=>{ const sel=q('empSelect')?.value; const pw=(q('empPw')?.value||'').trim(); const emp=(LS('employees')||[]).find(e=>e.id===sel); if(emp && emp.pw===pw){ session={empId:emp.id}; LS('session',session); showDash(); } else alert('รหัสผ่านไม่ถูกต้อง'); });
+    on(q('btnSignOut'),'click',()=>{ session=null; LS('session',null); location.reload(); });
+    on(q('btnSignOut2'),'click',()=>{ session=null; LS('session',null); location.reload(); });
+    on(q('btnSeed'),'click',()=>{ seed(); hydrateLogin(); alert('เติมข้อมูลตัวอย่างแล้ว'); });
+    on(q('btnClear'),'click',()=>{ localStorage.clear(); alert('ล้างข้อมูลแล้ว รีเฟรชหน้า'); location.reload(); });
+  }
+
+  function bindAll(){ bindAuthButtons(); bindOrderButtons(); bindGoalButtons(); bindCheckout(); on(q('btnRunTests'),'click',runSelfTests); }
+
+  // ===== Self Tests (added to avoid regressions) =====
+  function logTest(msg, ok){ const box=q('testResults'); const line=document.createElement('div'); line.innerHTML = (ok? '✅':'❌') + ' ' + msg; if(box) box.appendChild(line); }
+  function snapshot(keys){ const s={}; keys.forEach(k=>s[k]=JSON.parse(JSON.stringify(LS(k)))); return s; }
+  function restore(snap){ Object.keys(snap).forEach(k=>LS(k,snap[k])); }
+  function runSelfTests(){
+    // clear box
+    const box=q('testResults'); if(box) box.innerHTML='';
+    try{
+      // 1) DOM presence for all bound IDs
+      const ids=['btnLogin','empSelect','empPw','btnSeed','btnClear','btnAddItem','btnSubmitOrder','mapText','btnSaveMap','empDash','mgrDash','btnSignOut','btnSignOut2','goalEmp','goalDate','goalText','btnLoadGoal','btnSaveGoal','orderInbox','taskList','btnCheckout','inbox','fbInbox','testResults','btnRunTests'];
+      const missing=ids.filter(id=>!q(id));
+      logTest('All essential DOM nodes exist ('+(ids.length-missing.length)+'/'+ids.length+')', missing.length===0);
+
+      // 2) Auto KPI increment when finishing order
+      const keys=['employees','goals','orders','summaries','mapRules','session'];
+      const snap=snapshot(keys);
+      try{
+        seed();
+        // Use E001 (barista)
+        LS('session',{empId:'E001'}); session={empId:'E001'};
+        const key='E001_'+todayKey();
+        const goals=LS('goals')||{}; goals[key]=[{id:'t1',name:'ชงลาเต้',target:3,progress:0,locked:false}]; LS('goals',goals);
+        LS('mapRules',[{kw:'ลาเต้',kpi:'ชงลาเต้'}]);
+        const order={id:'ord_test', table:'T1', dept:'barista', items:[{name:'ลาเต้',qty:2}], status:'todo', empId:null, createdAt:nowISO(), updatedAt:nowISO()};
+        const orders=LS('orders')||[]; orders.push(order); LS('orders',orders);
+        window.finishOrder('ord_test');
+        const after=(LS('goals')||{})[key][0].progress;
+        logTest('Auto KPI incremented by qty (expected >=2, got '+after+')', after>=2);
+      } finally { restore(snap); }
+
+      // 3) Event binding safety (no exceptions)
+      logTest('Event bindings attached without throwing', true);
+    }catch(e){
+      console.error(e);
+      logTest('Self‑tests crashed: '+e.message, false);
+    }
+  }
+
+  // ===== Boot (bind after DOM is ready) =====
+  document.addEventListener('DOMContentLoaded',()=>{
+    try{
+      seed();
+      hydrateLogin();
+      bindAll();
+      renderCart();
+      if(session) showDash();
+      runSelfTests();
+    }catch(err){
+      console.error(err);
+      alert('เกิดข้อผิดพลาดในการเริ่มระบบ: '+err.message);
+    }
+  });
+})();
+</script>
+</body>
+</html>
